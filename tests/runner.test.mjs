@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { project } from './helpers.mjs';
 
 test('test reuses a passing run until the code changes', (t) => {
@@ -57,4 +58,20 @@ test('test saves the full output to a git-ignored log and counts savings per car
   const gain = p.lean('gain').out;
   assert.match(gain, /1 runs, 0 cached/);
   assert.match(gain, /T-001 1 runs/);
+});
+
+test('the status line shows the tokens lean test kept out of context', (t) => {
+  const p = project(t);
+  p.write('check.mjs', "for (let i = 0; i < 2000; i++) console.log(`test t${i} ... ok`);\nconsole.log('test result: FAILED. 1999 passed; 1 failed');\nconsole.error('--- FAIL: TestAdd');\nprocess.exit(1);\n");
+  p.commit('add check');
+  p.config({ test: 'node check.mjs', rtk: false });
+  p.lean('test');
+  const line = (columns) =>
+    spawnSync(process.execPath, [path.join(p.scripts, 'statusline.mjs')], {
+      input: JSON.stringify({ cwd: p.dir }),
+      env: { ...process.env, LEAN_HOME: p.home, COLUMNS: String(columns) },
+      encoding: 'utf8',
+    }).stdout.replace(/\x1b\[[0-9;]*m/g, '');
+  assert.match(line(200), /⚡\d+k saved/);
+  assert.doesNotMatch(line(30), /⚡/, 'dropped first when the terminal is narrow');
 });

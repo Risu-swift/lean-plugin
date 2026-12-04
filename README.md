@@ -62,7 +62,7 @@ Output style: `lean-focus` is forced on while the plugin is enabled. It's adapte
 Status line (optional, costs no tokens): add this to `~/.claude/settings.json`:
 `"statusLine": {"type": "command", "command": "node \"<path-to-clone>/plugins/lean/scripts/statusline.mjs\""}`
 Use a clone path, not the plugin cache: the cache folder name changes with each version.
-It shows project, git branch, current card, done/total, ready count, blockers, model, context % and 5-hour quota %.
+It shows project, git branch, current card, done/total, ready count, blockers, tokens `lean test` kept out of context (`⚡13k saved`), model, context % and 5-hour quota %.
 
 CLIs on the Bash PATH:
 - `lean status|tasks|next|start|reset|done|check-parallel|batch|check-plan|research|notes|new-id|test|gain|doctor|audit|secured|report|ui|focus|block|reviewed`
