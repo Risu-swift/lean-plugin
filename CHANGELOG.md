@@ -5,7 +5,7 @@
 - `lean test` keeps whole failure blocks for cargo (tests and compile errors), pytest, go test, jest, vitest, node:test and mocha. Before, Rust panics and `left`/`right` values and pytest `E` lines were dropped. Output is never longer than the run.
 - The full test output is saved to `.lean/last-test.log` (git-ignored; added to `.lean/.gitignore` in existing projects) and its path printed on failure.
 - `lean test` runs the command through [rtk](https://github.com/rtk-ai/rtk) when it is installed and has a filter for it; `"rtk": false` in config turns that off.
-- New `lean gain`: runs, cache hits, test time skipped and output kept out of context. `lean done` writes the card's numbers onto it as `tests:`.
+- New `lean gain`: runs, cache hits, test time skipped and output kept out of context. `lean done` writes the card's numbers onto it as `tests:`, and the status line shows the running total (`⚡13k saved`).
 - Fewer turns per card: `lean start T-x` prints the card and the test commands, and `lean done T-x --and-commit` records, commits (card `files:` + `.lean/`) and, with sync on, pushes in one call. Leftover files are listed and hold back the push.
 - `/lean:do`, `/lean:debug` and workers run narrow test commands as `lean test --cmd "…"` instead of raw.
 - Development: tests split by topic and run in parallel (39 s → ~10 s); new tests for the dashboard's Host/method guard and for matching versions; CI on Ubuntu and Windows.
