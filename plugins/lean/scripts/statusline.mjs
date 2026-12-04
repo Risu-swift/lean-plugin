@@ -55,6 +55,8 @@ try {
         .filter((x) => !x.done && x.data.status === 'doing')
         .map((x) => ({ id: x.id, title: x.data.title || '' })),
       testFailed: last?.ok === false,
+      // Tokens lean test kept out of context so far (chars / 4, like `lean gain`).
+      savedTokens: Math.max(0, ((last?.stats?.total?.raw || 0) - (last?.stats?.total?.shown || 0)) / 4),
       days: cfg.deadline ? Math.ceil((new Date(cfg.deadline) - new Date(today())) / 864e5) : null,
       deadlineLabel: cfg.deadlineLabel || cfg.deadline,
     });
@@ -82,6 +84,8 @@ function quotaPart(d) {
   const code = fiveH >= 80 ? RED : fiveH >= 50 ? YELLOW : GREEN;
   return color(code, `5h ${Math.round(fiveH)}%` + (fiveH >= 80 && d < 4 ? ' → wrap up' : ''));
 }
+
+const tokensText = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : `${Math.round(n / 1000)}k`);
 
 // One card: id + title. Several (parallel run): all ids, or a count when space is tight.
 function nowPart(d) {
@@ -113,6 +117,7 @@ function render(d) {
       const text = d < 2 && info.deadlineLabel ? `⏳${info.days}d → ${info.deadlineLabel}` : `⏳${info.days}d`;
       progress += ` ${color(code, text)}`;
     }
+    if (info.savedTokens >= 1000 && d < 4) progress += ` ${dim(`⚡${tokensText(info.savedTokens)}${d < 2 ? ' saved' : ''}`)}`;
     parts.push(progress);
   }
   const meta = [];

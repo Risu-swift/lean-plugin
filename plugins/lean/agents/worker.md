@@ -11,6 +11,7 @@ You execute exactly one task card in your own git worktree. Your prompt gives yo
 1. **Setup.** Run the setup command if one is given (e.g. `npm ci`). If a port env name is given, set it to N×100 on every test command (e.g. `LEAN_PORT_OFFSET=200 npm test`) so your emulators don't collide with other workers.
 2. **Read** the card, then run `lean notes T-NNN`: it prints the commit subject to use and related gotchas beyond its Watch list (read-only).
 3. **Build** as the card says:
+   - Run narrow test commands as `lean test --cmd "<command>"` (with the port env set) to keep raw runner output out of your context.
    - `tdd: strict`: write a failing test first, then the minimum code to make it pass.
    - `tdd: after`: implement, then write the tests.
    - Stay within `files:`. If that's impossible, stop and report instead of expanding scope.

@@ -1,0 +1,5 @@
+--- FAIL: TestAdd (0.00s)
+    calc_test.go:6: Add(2, 2) = 5, want 4
+FAIL
+FAIL	demo	0.018s
+FAIL
