@@ -47,10 +47,12 @@ const HELP = `lean — project state and task cards
                                                (read-only; used by workers)
   lean reset T-NNN [T-NNN ...]                 put cards back to todo (abandoned or failed); an unmerged
                                                worker branch is recorded on the card as branch:
-  lean done T-NNN [--commit sha] [--notes id,id] [--no-tests "<why>"]
+  lean done T-NNN [--commit sha] [--notes id,id] [--no-tests "<why>"] [--and-commit]
                                                refuses unless its commits or uncommitted changes include a
                                                test file; run it before the card commit so one commit holds
-                                               code and record; removes merged worker worktrees
+                                               code and record; removes merged worker worktrees;
+                                               --and-commit commits the card's files + .lean/ (and syncs
+                                               when "sync": true)
   lean check-parallel T-a T-b ...              deps done, no shared files
   lean batch [--spec S-NNN]                    next cards to run together: ready, disjoint files, ≤ maxAgents
   lean check-plan S-NNN                        waves, plus merge suggestions: chains, shared files, budget, size
@@ -79,7 +81,7 @@ const HELP = `lean — project state and task cards
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const [cmd, ...rest] = process.argv.slice(2);
-const { pos, opt } = parseArgs(rest, ['all', 'fast', 'stop', 'no-open', 'no-npm', 'force', 'fix', 'close']);
+const { pos, opt } = parseArgs(rest, ['all', 'fast', 'stop', 'no-open', 'no-npm', 'force', 'fix', 'close', 'and-commit']);
 const die = (m) => {
   console.error(`lean: ${m}`);
   process.exit(1);
@@ -380,6 +382,32 @@ function rtkRewrite(command) {
   return (res.status === 0 || res.status === 3) && out && out !== command ? out : null;
 }
 
+// One commit for a finished card: its `files:` plus .lean/. Other changes stay uncommitted and are listed.
+function commitCard(r, c) {
+  const files = list(c.data.files).map(norm);
+  // -z: exact paths (no quoting, no trimmed first line); a rename's old path follows as an extra entry.
+  const entries = (spawnSync('git', ['-C', r, 'status', '--porcelain', '-z', '--untracked-files=all'], { encoding: 'utf8' }).stdout || '').split('\0');
+  const changed = [];
+  for (let i = 0; i < entries.length; i++) {
+    if (!entries[i]) continue;
+    changed.push(entries[i].slice(3));
+    if (/^R/.test(entries[i])) changed.push(entries[++i]);
+  }
+  const mine = (f) => norm(f).startsWith('.lean/') || files.some((x) => overlaps(x, norm(f)));
+  const stage = changed.filter(mine);
+  const left = changed.filter((f) => !mine(f));
+  const add = spawnSync('git', ['-C', r, 'add', '-A', '--', ...stage], { encoding: 'utf8' });
+  const subject = commitSubject(c);
+  const commit = add.status === 0 && spawnSync('git', ['-C', r, 'commit', '-q', '-m', subject], { encoding: 'utf8' });
+  if (!commit || commit.status !== 0) {
+    console.error(`lean: commit failed:\n${((commit || add).stderr || (commit || add).stdout || '').trim()}`);
+    return false;
+  }
+  console.log(`committed ${gitC(r, 'rev-parse --short HEAD')} "${subject}" (${stage.length} file(s))`);
+  if (left.length) console.log(`not committed (outside the card's files): ${left.join(', ')}`);
+  return { left };
+}
+
 // Add a line to .lean/.gitignore once (projects initialised by older versions lack newer entries).
 function ignoreInLean(r, entry) {
   const f = path.join(r, '.lean', '.gitignore');
@@ -496,7 +524,15 @@ switch (cmd) {
     if (cmd === 'start') for (const c of changed) console.log(`commit as: "${commitSubject(c)}"`);
     if (kept.length) console.log(`unmerged work kept on its branch (recorded as branch: on the card): ${kept.join(', ')}`);
     // Parallel workers look up their own notes with `lean notes`.
-    if (cmd === 'start' && changed.length === 1) printCardNotes(r, changed[0], { quiet: true });
+    if (cmd === 'start' && changed.length === 1) {
+      printCardNotes(r, changed[0], { quiet: true });
+      // Everything /lean:do needs to begin, so it doesn't spend turns reading the card and config.
+      const c = changed[0];
+      const cfg = configOf(r);
+      console.log(`--- ${c.id} (files: ${list(c.data.files).join(', ') || 'none listed'} · tdd: ${c.data.tdd || 'unset'}) ---`);
+      console.log(String(c.body).trim());
+      console.log(`--- tests: lean test (${cfg.test || 'no "test" in config.json'})${cfg.testFast ? ` · lean test --fast (${cfg.testFast})` : ''}`);
+    }
 
     const deployCards = cmd === 'start' ? changed.filter((c) => String(c.data.deploy) === 'true') : [];
     if (deployCards.length) {
@@ -531,6 +567,15 @@ switch (cmd) {
     c.data.done = today();
     if (opt.commit) c.data.commit = opt.commit;
     if (reason) c.data.no_tests = reason;
+    // The card's lean test runs move from last-test.json onto the card, so reports can show them.
+    const lastPath = path.join(r, '.lean', 'last-test.json');
+    const last = readJson(lastPath, null);
+    const runs = last?.stats?.cards?.[c.id];
+    if (runs) {
+      c.data.tests = testLine(runs);
+      delete last.stats.cards[c.id];
+      writeJson(lastPath, last);
+    }
     const dest = path.join(r, '.lean', 'tasks', 'done', path.basename(c.file));
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     saveCard(c, dest);
@@ -541,7 +586,15 @@ switch (cmd) {
     });
     const next = readyCards(loadCards(r)).map((n) => n.id);
     console.log(`done ${tagOf(c)}. ready: ${next.join(', ') || 'none'}`);
-    if (gitC(r, 'status --porcelain')) {
+    if (opt['and-commit']) {
+      const result = commitCard(r, c);
+      if (!result) process.exit(1);
+      if (configOf(r).sync === true) {
+        // Leftovers may still be amended into the card commit, so it must not be pushed yet.
+        if (result.left.length) console.log('sync: not pushed while files are left over; amend or leave them, then `lean sync`');
+        else if (!syncGit(r, { push: true })) process.exit(1);
+      }
+    } else if (gitC(r, 'status --porcelain')) {
       const then = configOf(r).sync === true ? ', then `lean sync`' : '';
       console.log(`next: commit the work and .lean/ together as "${commitSubject(c)}"${then}`);
     }
