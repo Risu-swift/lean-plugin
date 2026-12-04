@@ -1,0 +1,42 @@
+FAIL ./calc.test.js
+  ● adds
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 4
+    Received: 5
+
+    [0m [90m 1 |[39m test([32m'ok'[39m[33m,[39m () [33m=>[39m {})[33m;[39m
+    [31m[1m>[22m[39m[90m 2 |[39m test([32m'adds'[39m[33m,[39m () [33m=>[39m { expect([35m2[39m [33m+[39m [35m2[39m [33m+[39m [35m1[39m)[33m.[39mtoBe([35m4[39m)[33m;[39m })[33m;[39m
+     [90m   |[39m                                        [31m[1m^[22m[39m
+     [90m 3 |[39m test([32m'objects'[39m[33m,[39m () [33m=>[39m { expect({ a[33m:[39m [35m1[39m[33m,[39m b[33m:[39m [35m2[39m })[33m.[39mtoEqual({ a[33m:[39m [35m1[39m[33m,[39m b[33m:[39m [35m3[39m })[33m;[39m })[33m;[39m
+     [90m 4 |[39m[0m
+
+      at Object.toBe (calc.test.js:2:40)
+
+  ● objects
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 1
+
+      Object {
+        "a": 1,
+    -   "b": 3,
+    +   "b": 2,
+      }
+
+    [0m [90m 1 |[39m test([32m'ok'[39m[33m,[39m () [33m=>[39m {})[33m;[39m
+     [90m 2 |[39m test([32m'adds'[39m[33m,[39m () [33m=>[39m { expect([35m2[39m [33m+[39m [35m2[39m [33m+[39m [35m1[39m)[33m.[39mtoBe([35m4[39m)[33m;[39m })[33m;[39m
+    [31m[1m>[22m[39m[90m 3 |[39m test([32m'objects'[39m[33m,[39m () [33m=>[39m { expect({ a[33m:[39m [35m1[39m[33m,[39m b[33m:[39m [35m2[39m })[33m.[39mtoEqual({ a[33m:[39m [35m1[39m[33m,[39m b[33m:[39m [35m3[39m })[33m;[39m })[33m;[39m
+     [90m   |[39m                                                [31m[1m^[22m[39m
+     [90m 4 |[39m[0m
+
+      at Object.toEqual (calc.test.js:3:48)
+
+Test Suites: 1 failed, 1 total
+Tests:       2 failed, 1 passed, 3 total
+Snapshots:   0 total
+Time:        0.442 s
+Ran all test suites.

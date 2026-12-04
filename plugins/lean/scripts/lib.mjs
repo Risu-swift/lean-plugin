@@ -442,3 +442,69 @@ export function buildReport(root, since = new Date(Date.now() - 7 * 864e5).toLoc
     '',
   ].join('\n');
 }
+
+// ---- test output: keep whole failure blocks and the summary, drop the rest ----
+const ANSI = /\x1b\[[0-9;]*[A-Za-z]/g;
+export const stripAnsi = (s) => String(s).replace(ANSI, '');
+// Lines that sum up a run: vitest/jest, mocha, cargo, pytest, go, node --test, eslint, tsc, junit.
+const SUMMARY =
+  /^\s*(Test Files|Tests|Test Suites|Suites?)\s*:?\s+\d|\b\d+ (passing|failing|pending)\b|^test result:|^=+ .*\b\d+ (passed|failed|errors?)\b.*=+$|^(ok|FAIL)\s+\S+\s+[\d.]+s$|^ℹ (tests|pass|fail) \d+|✖ \d+ problems?|Found \d+ errors?|^Tests run: \d+/;
+// A failure block starts here: cargo test/compile, pytest, go, jest, vitest, node --test, tap, mocha.
+const BLOCK_START =
+  /^---- .+ stdout ----$|^error(\[E\d+\])?: (?!could not compile|test failed)|^_{3,} .+ _{3,}$|^--- FAIL: |^panic: |^\s*● |^ FAIL |^test at .+:\d+:\d+$|^not ok \d+ |^\s+\d+\) \S/;
+// ... and ends at the next start, a summary line, or one of these.
+const BLOCK_STOP =
+  /^failures:$|^=+ short test summary|^⎯+ Failed Tests|^⎯+\[\d+\/\d+\]⎯|^For more information about this error|^(Snapshots|Time|Ran all test suites)|^warning: build failed/;
+// Inside a block: lines that never help (backtrace hints, runner internals).
+const NOISE = /^note: run with `RUST_BACKTRACE|^\s+at .*(node:internal|node:async_hooks|node_modules)|^\s+(generatedMessage|code|operator|diff): /;
+// Single lines worth keeping outside blocks, with a little context.
+const HIT =
+  /FAIL|✗|×|✖|\bError\b|error TS\d+|AssertionError|Expected|Received|ERR!|Cannot find|is not assignable|panicked at|^E\s|^error(\[E\d+\])?:|^\[full output: rtk recall/;
+const BLOCK_MAX = 30;
+const SHOW_MAX = 80;
+
+// Condense a test run's output. Returns the lines to print; never more text than the run printed.
+export function condenseTest(output, ok) {
+  const lines = stripAnsi(output).split(/\r?\n/).map((l) => l.replace(/\s+$/, ''));
+  const all = lines.filter((l) => l.trim());
+  const summary = lines.filter((l) => SUMMARY.test(l)).map((l) => l.trim());
+  if (ok) return summary.slice(-6);
+
+  const keep = new Set();
+  for (let i = 0; i < lines.length; i++) {
+    if (!BLOCK_START.test(lines[i])) continue;
+    let n = 0;
+    for (let j = i; j < lines.length && n < BLOCK_MAX; j++) {
+      if (j > i && (BLOCK_START.test(lines[j]) || BLOCK_STOP.test(lines[j]) || SUMMARY.test(lines[j]))) break;
+      if (!NOISE.test(lines[j])) {
+        keep.add(j);
+        n++;
+      }
+    }
+  }
+  const inBlocks = new Set([...keep].map((i) => lines[i].trim()));
+  lines.forEach((l, i) => {
+    if (!HIT.test(l) || keep.has(i) || inBlocks.has(l.trim())) return;
+    for (let j = Math.max(0, i - 1); j <= Math.min(lines.length - 1, i + 2); j++) {
+      if (lines[j].trim() && !NOISE.test(lines[j])) keep.add(j);
+    }
+  });
+
+  // Blank lines survive only as single separators inside what is kept.
+  let failures = [];
+  [...keep].sort((a, b) => a - b).forEach((i, k, arr) => {
+    if (k && i !== arr[k - 1] + 1 && failures.at(-1) !== '') failures.push('');
+    if (lines[i].trim() || failures.at(-1) !== '') failures.push(lines[i]);
+  });
+  while (failures.at(-1) === '') failures.pop();
+  if (failures.length > SHOW_MAX) {
+    failures = [...failures.slice(0, SHOW_MAX - 10), `… ${failures.length - SHOW_MAX} lines omitted …`, ...failures.slice(-10)];
+  }
+  // With failure blocks found, only summary lines still missing; otherwise the last lines, where most runners end.
+  const shownText = new Set(failures.map((l) => l.trim()));
+  const found = [...keep].some((i) => BLOCK_START.test(lines[i]));
+  const tail = (found ? summary : all.slice(-8)).filter((l) => !shownText.has(l.trim()) && !NOISE.test(l));
+  const shown = tail.length ? [...failures, '--- last lines ---', ...tail] : failures;
+  // Never worse: when condensing saves nothing, show the run as it was.
+  return shown.join('\n').length >= all.join('\n').length ? all : shown;
+}

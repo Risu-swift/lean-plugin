@@ -36,3 +36,25 @@ test('test reuses a passing run until the code changes', (t) => {
   fs.rmSync(path.join(p.dir, 'fail.flag'));
   assert.ok(!cached(p.lean('test')), 'a failure clears the cached pass');
 });
+
+test('test saves the full output to a git-ignored log and counts savings per card', (t) => {
+  const p = project(t);
+  p.write('check.mjs', "for (let i = 0; i < 200; i++) console.log(`test t${i} ... ok`);\nconsole.error('--- FAIL: TestAdd\\n    add_test.go:6: got 5, want 4');\nprocess.exit(1);\n");
+  p.commit('add check');
+  p.config({ test: 'node check.mjs', rtk: false });
+  p.card('T-001');
+  p.lean('start', 'T-001');
+
+  const r = p.lean('test');
+  assert.equal(r.code, 1);
+  assert.match(r.out, /got 5, want 4/);
+  assert.doesNotMatch(r.out, /test t150 \.\.\. ok/, 'passing tests are dropped');
+  assert.match(r.out, /full output: \.lean\/last-test\.log/);
+  assert.match(p.read('.lean/last-test.log'), /test t150 \.\.\. ok/, 'the log keeps everything');
+  assert.match(p.read('.lean/.gitignore'), /^last-test\.log$/m);
+  assert.equal(p.git('status', '--porcelain', '--', '.lean/last-test.log'), '');
+
+  const gain = p.lean('gain').out;
+  assert.match(gain, /1 runs, 0 cached/);
+  assert.match(gain, /T-001 1 runs/);
+});

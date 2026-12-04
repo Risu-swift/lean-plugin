@@ -1,0 +1,33 @@
+============================= test session starts =============================
+platform win32 -- Python 3.13.6, pytest-9.1.1, pluggy-1.6.0
+rootdir: /work/py
+plugins: anyio-4.10.0, platformdirs-4.12.1
+collected 3 items
+
+test_calc.py .FF                                                         [100%]
+
+================================== FAILURES ===================================
+__________________________________ test_add ___________________________________
+
+    def test_add():
+>       assert add(2, 2) == 4
+E       assert 5 == 4
+E        +  where 5 = add(2, 2)
+
+test_calc.py:8: AssertionError
+__________________________________ test_dict __________________________________
+
+    def test_dict():
+>       assert {"a": 1, "b": 2} == {"a": 1, "b": 3}
+E       AssertionError: assert {'a': 1, 'b': 2} == {'a': 1, 'b': 3}
+E         
+E         Omitting 1 identical items, use -vv to show
+E         Differing items:
+E         {'b': 2} != {'b': 3}
+E         Use -v to get more diff
+
+test_calc.py:11: AssertionError
+=========================== short test summary info ===========================
+FAILED test_calc.py::test_add - assert 5 == 4
+FAILED test_calc.py::test_dict - AssertionError: assert {'a': 1, 'b': 2} == {...
+========================= 2 failed, 1 passed in 0.09s =========================

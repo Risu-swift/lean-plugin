@@ -30,6 +30,8 @@ import {
   idRe,
   tagOf,
   commitSubject,
+  condenseTest,
+  stripAnsi,
 } from './lib.mjs';
 
 const HELP = `lean — project state and task cards
@@ -56,8 +58,11 @@ const HELP = `lean — project state and task cards
                                                that need research; --close marks the spec agreed once all
                                                are answered
   lean test [--fast] [--cmd "<command>"] [--force]
-                                               run tests, print only failures + summary; reuses a passing
-                                               run when no code changed since (--force reruns)
+                                               run tests, print only failure blocks + summary (full output
+                                               in .lean/last-test.log); reuses a passing run when no code
+                                               changed since (--force reruns); uses rtk when installed
+                                               unless "rtk": false in config.json
+  lean gain                                    test runs, cache hits and output kept out of context
   lean doctor [--fix]                          leftover worker worktrees and merged branches;
                                                --fix removes merged/empty ones, keeps locked/dirty/unmerged
   lean audit [--no-npm]                        zero-token security scan: secrets, tracked key/env files,
@@ -350,6 +355,39 @@ ${(res.stderr || res.stdout).trim()}`);
   return true;
 }
 
+// ---- lean test bookkeeping ----
+function countTestRun(stats, cardId, { cached = false, secs = 0, raw = 0, shown = 0 }) {
+  const add = (o) => {
+    o.runs = (o.runs || 0) + (cached ? 0 : 1);
+    o.cached = (o.cached || 0) + (cached ? 1 : 0);
+    o.secsSaved = (o.secsSaved || 0) + secs;
+    o.raw = (o.raw || 0) + raw;
+    o.shown = (o.shown || 0) + shown;
+  };
+  add((stats.total ||= {}));
+  if (cardId) add(((stats.cards ||= {})[cardId] ||= {}));
+}
+
+const fmtSize = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(Math.round(n || 0)));
+const fmtSecs = (s) => (s >= 60 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${s}s`);
+const pctLess = (c) => (c.raw ? `${Math.round((100 * (c.raw - c.shown)) / c.raw)}%` : '0%');
+const testLine = (c) => `${c.runs || 0} runs, ${c.cached || 0} cached, ${pctLess(c)} less output`;
+
+// The command rtk would run instead, or null when rtk is missing or has no filter for it.
+function rtkRewrite(command) {
+  const res = spawnSync('rtk', ['rewrite', '--', command], { encoding: 'utf8', windowsHide: true, timeout: 5000 });
+  const out = (res.stdout || '').trim();
+  return (res.status === 0 || res.status === 3) && out && out !== command ? out : null;
+}
+
+// Add a line to .lean/.gitignore once (projects initialised by older versions lack newer entries).
+function ignoreInLean(r, entry) {
+  const f = path.join(r, '.lean', '.gitignore');
+  const text = fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '';
+  if (splitLines(text).includes(entry)) return;
+  fs.writeFileSync(f, `${text}${text && !text.endsWith('\n') ? '\n' : ''}${entry}\n`);
+}
+
 switch (cmd) {
   case 'init': {
     const r = git('rev-parse --show-toplevel') || process.cwd();
@@ -559,51 +597,58 @@ switch (cmd) {
     const lastPath = path.join(r, '.lean', 'last-test.json');
     const last = readJson(lastPath, {});
     const passes = last.passes || {};
+    const stats = last.stats || {};
+    const doing = loadCards(r).find((c) => !c.done && c.data.status === 'doing');
     const tree = treeFingerprint(r);
     // A passing full suite also covers the fast subset.
     const covering = [command, ...(opt.fast && !opt.cmd && cfg.test ? [cfg.test] : [])];
     const cached = !opt.force && tree && covering.map((c) => passes[c]).find((p) => p?.tree === tree);
     if (cached) {
+      countTestRun(stats, doing?.id, { cached: true, secs: cached.secs || 0 });
+      writeJson(lastPath, { ...last, stats });
       const at = new Date(cached.at).toLocaleString('sv-SE');
       console.log(`PASS (cached: no code changes since it passed at ${at}, saved ~${cached.secs}s) ${command}`);
       console.log('rerun anyway: lean test --force');
       break;
     }
 
+    // rtk (github.com/rtk-ai/rtk) has dedicated filters for many runners; use it when installed unless "rtk": false.
+    const viaRtk = cfg.rtk === false ? null : rtkRewrite(command);
     const started = Date.now();
-    const run = spawnSync(command, { cwd: r, shell: true, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+    const run = spawnSync(viaRtk || command, { cwd: r, shell: true, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
     const secs = Math.round((Date.now() - started) / 1000);
-    const lines = `${run.stdout || ''}\n${run.stderr || ''}`.replace(/\x1b\[[0-9;]*m/g, '').split(/\r?\n/);
+    const output = [run.stdout, run.stderr].filter(Boolean).join('\n');
     const ok = run.status === 0;
-    const summary = lines
-      .filter((l) => /^\s*(Test Files|Tests|Suites?)\s+\d|\d+ (passing|failing)|✖ \d+ problems?|Found \d+ errors?/i.test(l))
-      .map((l) => l.trim());
+    const shown = condenseTest(output, ok);
 
-    let shown = summary.slice(-6);
-    if (!ok) {
-      const hit = /FAIL|✗|×|✖|\bError\b|error TS\d+|AssertionError|Expected|Received|ERR!|Cannot find|is not assignable/;
-      const keep = new Set();
-      lines.forEach((l, i) => {
-        if (!hit.test(l)) return;
-        for (let j = Math.max(0, i - 1); j <= Math.min(lines.length - 1, i + 2); j++) keep.add(j);
-      });
-      let failures = [...keep].sort((a, b) => a - b).map((i) => lines[i]).filter((l) => l.trim());
-      if (failures.length > 60) {
-        failures = [...failures.slice(0, 50), `… ${failures.length - 60} lines omitted …`, ...failures.slice(-10)];
-      }
-      const tail = lines.filter((l) => l.trim()).slice(-8);
-      shown = [...failures, '--- last lines ---', ...tail];
-    }
+    fs.writeFileSync(path.join(r, '.lean', 'last-test.log'), stripAnsi(output));
+    ignoreInLean(r, 'last-test.log');
+    countTestRun(stats, doing?.id, { raw: stripAnsi(output).trim().length, shown: shown.join('\n').length });
 
-    const doing = loadCards(r).find((c) => !c.done && c.data.status === 'doing');
     const at = new Date().toISOString();
     if (ok && tree) passes[command] = { tree, at, secs };
     else delete passes[command];
-    writeJson(lastPath, { ok, exit: run.status, secs, cmd: command, card: doing?.id || null, at, passes });
-    console.log(`${ok ? 'PASS' : 'FAIL'} (${secs}s, exit ${run.status}) ${command}`);
+    writeJson(lastPath, { ok, exit: run.status, secs, cmd: command, card: doing?.id || null, at, passes, stats });
+    console.log(`${ok ? 'PASS' : 'FAIL'} (${secs}s, exit ${run.status}) ${command}${viaRtk ? ' (via rtk)' : ''}`);
     if (run.error) console.log(`spawn error: ${run.error.message}`);
     shown.forEach((l) => console.log(l));
+    if (!ok) console.log(`full output: .lean/last-test.log (${output.split(/\r?\n/).length} lines)`);
     process.exitCode = ok ? 0 : run.status || 1;
+    break;
+  }
+
+  case 'gain': {
+    const r = need();
+    const { stats } = readJson(path.join(r, '.lean', 'last-test.json'), {});
+    const t = stats?.total;
+    if (!t?.runs && !t?.cached) {
+      console.log('no lean test runs recorded yet');
+      break;
+    }
+    console.log(`lean test: ${t.runs || 0} runs, ${t.cached || 0} cached (~${fmtSecs(t.secsSaved || 0)} of test time skipped)`);
+    console.log(`output: ${fmtSize(t.raw)} → ${fmtSize(t.shown)} chars, ${pctLess(t)} less (~${fmtSize((t.raw - t.shown) / 4)} tokens kept out of context)`);
+    const open = Object.entries(stats.cards || {});
+    if (open.length) console.log(`open cards: ${open.map(([id, c]) => `${id} ${testLine(c)}`).join(' · ')}`);
     break;
   }
 
