@@ -17,7 +17,8 @@ export const globalHome = () => process.env.LEAN_HOME || path.join(os.homedir(),
 
 export function git(args) {
   try {
-    return execSync(`git ${args}`, { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+    // windowsHide: on Windows a detached caller (lean ui) otherwise flashes a console window per call.
+    return execSync(`git ${args}`, { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true }).toString().trim();
   } catch {
     return null;
   }
@@ -222,11 +223,8 @@ const commitShas = new Map();
 // The latest commit whose message starts with "T-NNN:" (the card commit or its merge). `lean done` runs before
 // that commit exists, so the sha is looked up here instead of being recorded.
 export function commitFor(root, id) {
-  if (!commitShas.has(id)) {
-    const sha = git(`-C "${root}" log -1 --format=%h --grep="^${id}:"`);
-    if (!sha) return null;
-    commitShas.set(id, sha);
-  }
+  // Misses are cached too: lean ui asks for every done card on each 4-second poll.
+  if (!commitShas.has(id)) commitShas.set(id, git(`-C "${root}" log -1 --format=%h --grep="^${id}:"`) || null);
   return commitShas.get(id);
 }
 
