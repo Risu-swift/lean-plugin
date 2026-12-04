@@ -75,3 +75,10 @@ test('the status line shows the tokens lean test kept out of context', (t) => {
   assert.match(line(200), /⚡\d+k saved/);
   assert.doesNotMatch(line(30), /⚡/, 'dropped first when the terminal is narrow');
 });
+
+test('gain before any test run says so and exits 0', (t) => {
+  const p = project(t);
+  const none = p.lean('gain');
+  assert.equal(none.code, 0);
+  assert.match(none.out, /no lean test runs recorded yet/);
+});

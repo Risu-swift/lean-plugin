@@ -54,6 +54,7 @@ Then in Claude Code:
 | `/lean:do --phase S-NNN` | Runs a whole spec in parallel waves in one sitting: `lean batch` → workers → merge → repeat, stopping at HUMAN cards |
 | `/lean:debug <symptom>` | Root cause first, then a regression test and a gotcha note |
 | `/lean:compound` | Turn session learnings into atomic notes |
+| `/lean:gain` | What `lean test` saved: runs, cache hits, test time skipped, output kept out of context |
 | `/lean:review [range]` | One report-only Sonnet review per milestone |
 | `/lean:secure [range]` | Report-only security review (Sonnet, forked). It starts from `lean audit`, writes `.lean/security/<date>.md`, and turns blocker/major findings into cards once you confirm |
 
