@@ -29,6 +29,7 @@ export function project(t) {
   const p = {
     dir,
     home,
+    scripts,
     gitIn,
     git: (...args) => gitIn(dir, ...args),
     lean: (...args) => run('lean.mjs', args),

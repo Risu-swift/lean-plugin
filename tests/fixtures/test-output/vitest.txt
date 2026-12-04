@@ -1,0 +1,55 @@
+
+ RUN  v5.1.2 /work/vit
+
+ ❯ calc.test.js (3 tests | 2 failed) 10ms
+   × adds 5ms
+   × objects 2ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  calc.test.js > adds
+AssertionError: expected 5 to be 4 // Object.is equality
+
+- Expected
++ Received
+
+- 4
++ 5
+
+ ❯ calc.test.js:3:40
+      1| import { test, expect } from 'vitest';
+      2| test('ok', () => {});
+      3| test('adds', () => { expect(2 + 2 + 1).toBe(4); });
+       |                                        ^
+      4| test('objects', () => { expect({ a: 1, b: 2 }).toEqual({ a: 1, b: 3 })…
+      5|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  calc.test.js > objects
+AssertionError: expected { a: 1, b: 2 } to deeply equal { a: 1, b: 3 }
+
+- Expected
++ Received
+
+  {
+    "a": 1,
+-   "b": 3,
++   "b": 2,
+  }
+
+ ❯ calc.test.js:4:48
+      2| test('ok', () => {});
+      3| test('adds', () => { expect(2 + 2 + 1).toBe(4); });
+      4| test('objects', () => { expect({ a: 1, b: 2 }).toEqual({ a: 1, b: 3 })…
+       |                                                ^
+      5|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 1 passed (3)
+   Start at  11:30:47
+   Duration  202ms (transform 44%, import 29%, tests 18%, worker 9%)
+
