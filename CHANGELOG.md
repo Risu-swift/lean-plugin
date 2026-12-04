@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.1 — 2026-12-04
+
+- New `/lean:gain` slash command: shows `lean gain` in the chat. Before, `lean gain` was only a terminal command, so `/lean:gain` was "unknown command".
+- `lean gain` exits cleanly outside a lean project.
+
 ## 0.13.0 — 2026-12-04
 
 - `lean test` keeps whole failure blocks for cargo (tests and compile errors), pytest, go test, jest, vitest, node:test and mocha. Before, Rust panics and `left`/`right` values and pytest `E` lines were dropped. Output is never longer than the run.

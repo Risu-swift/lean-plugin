@@ -691,7 +691,12 @@ switch (cmd) {
   }
 
   case 'gain': {
-    const r = need();
+    // Exits 0 outside a project too: /lean:gain runs it while the skill loads.
+    const r = findRoot();
+    if (!r) {
+      console.log('not a lean project (no .lean/ here or above)');
+      break;
+    }
     const { stats } = readJson(path.join(r, '.lean', 'last-test.json'), {});
     const t = stats?.total;
     if (!t?.runs && !t?.cached) {
