@@ -22,7 +22,7 @@ Requirements: [Claude Code](https://claude.com/claude-code), Node 22+ and git.
    claude plugin install lean@lean
    ```
 
-2. Restart Claude Code so the skills, hook and output style load.
+2. Restart Claude Code so the skills, hooks and output style load.
 3. In each project, run `lean init` once, then fill in `.lean/config.json` (`test`, `testFast`, `parallel`).
 4. Check it works: `/lean:grill <topic>` should start an interview.
 
@@ -75,7 +75,7 @@ CLIs on the Bash PATH:
   - `lean done` refuses unless the card's commits changed a test file. Use `--no-tests "<why>"` when tests truly aren't possible; `HUMAN:` cards are exempt. It also removes merged worker worktrees and their branches.
   - `lean doctor [--fix]` lists leftover worker worktrees (merged, empty, unmerged, dirty, locked) and merged branches; `--fix` removes only merged and empty worktrees and merged branches
   - The focus line is computed from the cards (active spec, progress, now/next). `lean focus "<note>"` pins a temporary note that clears at the next `lean done`.
-  - `lean test`: runs the suite and prints only the failure blocks plus a summary (saves tokens on every card). It knows the failure output of cargo (tests and compile errors), pytest, go test, jest, vitest, node:test and mocha, falls back to the last lines for anything else, and never prints more than the run did. The full output is in `.lean/last-test.log` (git-ignored). `lean test --cmd "<command>"` condenses any narrow test command. A pass is reused while the code (HEAD plus uncommitted changes, ignoring `.lean/`) is unchanged; a passing full run also covers `--fast`. `--force` reruns.
+  - `lean test`: runs the suite and prints only the failure blocks plus a summary (saves tokens on every card). It knows the failure output of cargo (tests and compile errors), pytest, go test, jest, vitest, node:test and mocha, falls back to the last lines for anything else, and never prints more than the run did. The full output is in `.lean/last-test.log` (git-ignored). `lean test -- <command>` condenses any narrow test command (the words after `--` are the command, so no nested quotes; `--cmd "<command>"` also works). A pass is reused while the code (HEAD plus uncommitted changes, ignoring `.lean/`) is unchanged; a passing full run also covers `--fast`. `--force` reruns.
   - When [rtk](https://github.com/rtk-ai/rtk) is installed, `lean test` runs the command through it for its runner-specific filters (`"rtk": false` in config turns that off)
   - `lean gain`: test runs, cache hits, time skipped and how much output was kept out of context. `lean done` writes each card's numbers onto the card (`tests: 6 runs, 2 cached, 91% less output`)
   - `lean report --out docs/reports/<date>.md`: markdown progress report for clients
@@ -133,7 +133,7 @@ lean keeps its own `T-`/`S-` numbering. To link cards and specs to issues in a t
 
 ## Token rules
 
-- No background LLM calls. The only hook is SessionStart, which prints STATE.
+- No background LLM calls. Two hooks, both plain scripts: SessionStart prints STATE; PostToolUse runs `node --check` on an edited `.js`/`.mjs`/`.cjs` file and reports a syntax error (such as an escape or quote mangled by a shell) on the same turn. JSX/Flow `.js` files are skipped.
 - All skills use `disable-model-invocation`, so their descriptions never load until you type the command.
 - Notes are searched, never loaded whole.
 - Subagents are used only for `--parallel` workers (Sonnet), research questions (Sonnet, one per question, 150-word replies) and review (Sonnet, forked).

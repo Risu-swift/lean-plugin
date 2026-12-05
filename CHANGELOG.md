@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.14.0 — 2026-12-05
+
+- `lean test -- <command>`: the words after `--` are the command, so narrow runs need no quotes inside quotes (PowerShell and bash quote differently). `--cmd "<command>"` still works. `/lean:do`, `/lean:debug` and workers use the new form.
+- New PostToolUse hook: after Edit/Write on a `.js`, `.mjs` or `.cjs` file it runs `node --check` and reports a syntax error on the same turn (exit 2), e.g. a `\n` turned into a real newline by a shell edit. JSX/Flow `.js` files are skipped; other files are ignored.
+
 ## 0.13.1 — 2026-12-04
 
 - New `/lean:gain` slash command: shows `lean gain` in the chat. Before, `lean gain` was only a terminal command, so `/lean:gain` was "unknown command".

@@ -29,6 +29,11 @@ export function parseArgs(argv, booleans = []) {
   const opt = {};
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
+    // `--` ends the options: everything after it is kept as-is in opt['--'] (e.g. a command to run).
+    if (a === '--') {
+      opt['--'] = argv.slice(i + 1);
+      break;
+    }
     if (!a.startsWith('--')) {
       pos.push(a);
       continue;
@@ -41,6 +46,16 @@ export function parseArgs(argv, booleans = []) {
   }
   return { pos, opt };
 }
+
+// Join argv words back into one shell command line. Words with spaces or shell characters are
+// double-quoted, so `lean test -- cargo test "a b"` needs no quotes nested inside quotes.
+// cmd.exe (Windows) treats only `"` specially inside double quotes; sh also expands \ $ and `.
+export const shellJoin = (words, win = process.platform === 'win32') =>
+  words
+    .map((w) =>
+      w === '' || /[\s"'`$&|;<>()^%!*?]/.test(w) ? `"${w.replace(win ? /(")/g : /(["\\$`])/g, '\\$1')}"` : w,
+    )
+    .join(' ');
 
 export const list = (v) =>
   (Array.isArray(v) ? v : String(v ?? '').split(','))
