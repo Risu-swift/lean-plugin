@@ -9,6 +9,7 @@ import {
   git,
   globalHome,
   parseArgs,
+  shellJoin,
   list,
   readJson,
   writeJson,
@@ -59,7 +60,7 @@ const HELP = `lean — project state and task cards
   lean research [S-NNN] [--close]              research questions (R1…) and their answers; no id lists specs
                                                that need research; --close marks the spec agreed once all
                                                are answered
-  lean test [--fast] [--cmd "<command>"] [--force]
+  lean test [--fast] [--force] [-- <command>]  (or --cmd "<command>")
                                                run tests, print only failure blocks + summary (full output
                                                in .lean/last-test.log); reuses a passing run when no code
                                                changed since (--force reruns); uses rtk when installed
@@ -644,8 +645,10 @@ switch (cmd) {
   case 'test': {
     const r = need();
     const cfg = configOf(r);
+    // `lean test -- <command words>` avoids nested quotes; --cmd "<command>" still works.
+    if (opt['--']?.length) opt.cmd = shellJoin(opt['--']);
     const command = opt.cmd || (opt.fast ? cfg.testFast : cfg.test);
-    if (!command) die('no test command — set "test" in .lean/config.json or pass --cmd "<command>"');
+    if (!command) die('no test command — set "test" in .lean/config.json or run lean test -- <command>');
 
     const lastPath = path.join(r, '.lean', 'last-test.json');
     const last = readJson(lastPath, {});

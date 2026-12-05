@@ -11,7 +11,7 @@ Symptom: $ARGUMENTS
 
 Adapted from Superpowers' systematic-debugging. No fixes before a root cause.
 
-1. **Reproduce.** Run the smallest command that shows the failure; for a test, `lean test --cmd "<command>"` keeps only the failure blocks (the whole run is in `.lean/last-test.log`). Read the actual error message and the top stack frames. If the failure is intermittent, loop it and record how often it fails. Run `zk find <error words>`, since it may be a known gotcha.
+1. **Reproduce.** Run the smallest command that shows the failure; for a test, `lean test -- <command>` keeps only the failure blocks (the whole run is in `.lean/last-test.log`). Read the actual error message and the top stack frames. If the failure is intermittent, loop it and record how often it fails. Run `zk find <error words>`, since it may be a known gotcha.
 2. **Compare.** Find a similar code path that works (Grep). List the concrete differences between the working and broken paths: inputs, config, ordering, environment (emulator vs deployed, auth state, network).
 3. **Test one hypothesis at a time.** State it as "X causes it because Y". Design the smallest check (a log line, a focused test, a single change) and run it. Revert experiments that fail, and don't stack changes. After 3 disproven hypotheses, stop: summarize what's ruled out and ask the user with AskUserQuestion. It may be a design problem, not a bug.
 4. **Fix.** Write a regression test that fails because of the root cause. Make the minimal fix, then run `lean test`.
